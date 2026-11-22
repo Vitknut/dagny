@@ -13,7 +13,7 @@ import type { SpellId } from '../../data/types';
 import { Particles } from '../../entities/misc';
 import { drawBackdrop } from '../backdrop';
 import { drawHud, spellLines } from '../hud';
-import { hasItem, shownName } from '../state';
+import { hasFlag, hasItem, shownName } from '../state';
 import { squareActive, stepsToSwap } from '../beat';
 import { lightDisc } from './shared';
 import type { SideScene } from '../sidescene';
@@ -49,6 +49,14 @@ export function renderScene(sc: SideScene, ctx: CanvasRenderingContext2D): void 
   ctx.drawImage(sc.staticLayer, camX, camY, VIEW_W, VIEW_H, 0, 0, VIEW_W, VIEW_H);
   renderGrass(sc, ctx, camX, camY);
   renderDrapes(sc, ctx, camX, camY);
+  // A way out that has opened (a guardian's room once it is reconciled): an archway, so it is seen.
+  for (const d of sc.doors) {
+    const req = d.exit.requires;
+    if (!req || (req.flag && !hasFlag(sc.s, req.flag)) || (req.item && !hasItem(sc.s, req.item))) continue;
+    const x = d.tx * TILE - camX;
+    drawSprite(ctx, 'tunnelTop', 0, x, (d.ty - 1) * TILE - camY);
+    drawSprite(ctx, 'tunnelBottom', 0, x, d.ty * TILE - camY);
+  }
   // The grille that shuts the arena while the guardian fights.
   if (sc.gateShut && sc.area.hush) {
     const gx = sc.area.hush * TILE - camX;

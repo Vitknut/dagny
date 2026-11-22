@@ -458,3 +458,50 @@ test('the sluice wheel lets the mill race out and in: the way to the cellar open
   expect(r.low).toEqual({ tunnel: 0, log: 176, low: true });
   expect(r.back).toEqual({ tunnel: 3, log: 128, low: false });
 });
+
+test("every guardian's room has a way out once the guardian is reconciled, and it leads out onto the map", async ({ page }) => {
+  test.setTimeout(120_000);
+  const bad = await page.evaluate(async () => {
+    const { SideScene } = await import('/src/game/sidescene.ts');
+    const { newGame } = await import('/src/game/state.ts');
+    const { AREAS } = await import('/src/data/areas.ts');
+    const g = (window as unknown as { dagny: Record<string, unknown> }).dagny as unknown as {
+      state: ReturnType<typeof newGame>;
+      scene: { constructor: { name: string } } | null;
+      overlays: unknown[];
+      input: { keyboard: boolean[] };
+      setScene(s: unknown): void;
+      update(): void;
+    };
+    const out: string[] = [];
+    for (const a of Object.values(AREAS)) {
+      if (!a.hush) continue;
+      const exit = Object.entries(a.doors ?? {}).find(([, d]) => d.to === 'overworld');
+      if (!exit) {
+        if (a.temple !== 'trollberget') out.push(`${a.id}: no way out`);
+        continue;
+      }
+      const [ch, d] = exit;
+      const y = a.tiles.findIndex((r) => r.includes(ch));
+      const x = a.tiles[y].indexOf(ch);
+      const s = newGame();
+      s.flags.push('intro_done', `${a.temple}_boss`, `${a.temple}_klar`);
+      if (d.requires?.flag) s.flags.push(d.requires.flag);
+      g.state = s;
+      g.overlays.length = 0;
+      const sc = new SideScene(g as never, a.id, { x: x * 16 + 3, y: (y + 1) * 16 - 22 });
+      g.setScene(sc);
+      for (const e of sc.enemies) e.dead = true;
+      const kb = g.input.keyboard;
+      for (let i = 0; i < 120; i++) {
+        kb.fill(false);
+        kb[2] = i >= 40 && i < 43;
+        g.update();
+        g.overlays.length = 0;
+      }
+      if (g.scene?.constructor.name !== 'OverworldScene') out.push(`${a.id}: door ${ch} did not lead out (in ${g.scene?.constructor.name})`);
+    }
+    return out;
+  });
+  expect(bad).toEqual([]);
+});
