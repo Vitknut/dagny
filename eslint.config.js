@@ -16,4 +16,11 @@ export default tseslint.config(
       'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
   },
+  {
+    // The trailer's drivers run in node and hand functions to a browser page.
+    files: ['tools/trailer/*.mjs'],
+    languageOptions: {
+      globals: { process: 'readonly', console: 'readonly', Buffer: 'readonly', window: 'readonly' },
+    },
+  },
 );
