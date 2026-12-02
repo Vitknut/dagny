@@ -68,7 +68,7 @@ def flash(name, frames=3):
     segments.append((out, dur))
 
 
-def shot(name, src, start=0.0, dur=None, zoom=0.0007, subtitle=None, dark=0.0, shake=False):
+def shot(name, src, start=0.0, dur=None, zoom=0.0007, subtitle=None, dark=0.0, shake=False, night=False, blink=None):
     """A shot from the game: upscaled crisp, slowly pushed in, graded, letterboxed."""
     out = f'{BUILD}/{name}.mp4'
     frames = sorted(os.listdir(f'{FRAMES}/{src}'))
@@ -77,10 +77,24 @@ def shot(name, src, start=0.0, dur=None, zoom=0.0007, subtitle=None, dark=0.0, s
     dur = count / FPS
     vf = [f'scale={W * 2}:{H * 2}:flags=neighbor',
           f"zoompan=z='1+{zoom}*on':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'+{'(random(1)-0.5)*6' if shake else '0'}:d=1:s={W}x{H}:fps={FPS}",
-          f'eq=brightness={-0.03 - dark}:contrast=1.08:saturation=0.82',
+          f'eq=brightness={-0.03 - dark}:contrast=1.06:saturation={0.8 if night else 0.92}',
+          # Old film: warm by day, blue by night, and a little grain.
+          'colorbalance=bs=0.10:bm=0.04' if night else 'colorbalance=rs=0.06:gs=0.02:bs=-0.08:rm=0.05:bm=-0.05',
+          'noise=alls=7:allf=t',
           'vignette=PI/4.5',
           f'drawbox=x=0:y=0:w={W}:h={BAR}:color=black:t=fill',
           f'drawbox=x=0:y={H - BAR}:w={W}:h={BAR}:color=black:t=fill']
+    if blink:
+        # A lamp across the water: three short, three long, three short.
+        bx, by, t0 = blink
+        on, t = [], t0
+        for group, length in ((3, 0.22), (3, 0.66), (3, 0.22)):
+            for _ in range(group):
+                on.append(f'between(t,{t:.2f},{t + length:.2f})')
+                t += length + 0.22
+            t += 0.45
+        vf.append(f"drawbox=x={bx}:y={by - 2}:w=8:h=8:color=#ffe9a8:t=fill:enable='{'+'.join(on)}'")
+        vf.append(f"drawbox=x={bx - 6}:y={by - 8}:w=20:h=20:color=#ffe9a8@0.22:t=fill:enable='{'+'.join(on)}'")
     if subtitle:
         vf.append(text(subtitle, SERIF_I, 30, H - BAR + 28, dur=dur, fade=(0.4, 0.4)))
     run(['ffmpeg', '-y', '-framerate', str(FPS), '-start_number', str(first), '-i', f'{FRAMES}/{src}/%04d.png',
@@ -102,55 +116,68 @@ def now():
     return sum(d for _, d in segments)
 
 
-cues = [{'at': 0.0, 'song': 'vantan'}]
+cues = [{'at': 0.0, 'song': 'by'}]
 booms = []  # seconds where a boom hits
 
-# --- Act 1: the summer, the lake, grandmother -----------------------------------------
+# Hulda tells it. Nothing of what lives in the places is shown, and nothing is given away.
+# --- Act 1: home – Mormors polska ------------------------------------------------------
 card('c01', ['Sommaren 1964.'], 2.6, font=SERIF, size=44)
-shot('s_by', 'by', dur=3.6, subtitle='Runt sjön har platserna somnat, en efter en.')
-shot('s_sjon', 'sjon', start=0.5, dur=3.2, subtitle='Mormor säger att det bara är sagor.')
-card('c02', ['Men mormor har regler.'], 2.6)
+shot('s_hem', 'hem', start=0.4, dur=4.6, subtitle='Hon har bott hos mig i arton somrar.')
+shot('s_stapel', 'klockstapel', start=0.6, dur=4.4, subtitle='Jag hittade henne under klockstapeln, en midsommarmorgon.')
+shot('s_midsommar', 'midsommar', start=0.5, dur=4.4, subtitle='Jag kallade henne Dagny. Ny dag.')
 
-# --- Act 2: the rules, and the places they are about ----------------------------------
-for i, (rule, src) in enumerate([
-    ('Gå aldrig ensam till forsen.', 'forsen'),
-    ('Svara aldrig när någon ropar ditt namn i skogen.', 'skogen'),
-    ('Hälsa alltid på rået när du går in i gruvan.', 'gruvan'),
-    ('Och dansa aldrig när ingen spelar.', 'dansbanan'),
+# --- Act 2: the old places – the flute -------------------------------------------------
+cues.append({'at': now(), 'song': None})
+black('b01', 0.6)
+cues.append({'at': now() + 0.3, 'sfx': 'bell'})
+cues.append({'at': now() + 2.4, 'sfx': 'bell'})
+shot('s_natt', 'natt', start=0.0, dur=4.6, night=True, dark=0.02, subtitle='Men i sommar har klockan börjat ringa igen. Om nätterna.')
+cues.append({'at': now(), 'song': 'plats'})
+shot('s_sjon', 'sjon', start=0.5, dur=3.6, subtitle='Runt sjön finns sju platser som folk har glömt.')
+for i, (src, line, night) in enumerate([
+    ('kyrkogarden', 'Kyrkogrimmen vakar över de döda.', True),
+    ('forsen', 'Vid forsen väntar Bäckahästen.', False),
+    ('folkparken', 'I folkparken spelar någon, fast ingen syns.', True),
+    ('skogen', 'Och i skogen går Skogsrået.', False),
 ]):
-    card(f'r{i}', [rule], 2.4, size=42)
-    booms.append(now())
-    shot(f'p{i}', src, start=1.0, dur=2.4, zoom=0.0012, dark=0.04)
+    shot(f'p{i}', src, start=0.8, dur=3.0, night=night, subtitle=line)
+card('c02', ['De är inte onda.', 'Bara bortglömda.'], 3.4)
 
-black('b01', 0.7)
-card('c03', ['Dagny har aldrig varit bra på regler.'], 2.8)
+# --- Act 3: the secret ---------------------------------------------------------------
+cues.append({'at': now(), 'song': None})
+shot('s_signal', 'signal', start=0.2, dur=6.6, night=True, blink=(300, 452, 0.9),
+     subtitle='Tre korta. Tre långa. Tre korta.')
+card('c03', ['Det finns saker jag har lovat att inte säga.'], 3.0)
+card('c04', ['Inte än.'], 2.0)
 
-# --- Act 3: the montage --------------------------------------------------------------
-cues.append({'at': now(), 'song': 'boss'})
+# --- Act 4: the journey – Vägen ut -------------------------------------------------------
+cues.append({'at': now(), 'song': 'karta'})
 booms.append(now())
 flash('f00')
 for i, (src, start, dur) in enumerate([
-    ('eld', 0.0, 1.2), ('klockaren', 0.2, 1.1), ('hamn', 0.0, 1.2), ('aska', 0.0, 1.2),
-    ('lyse', 0.0, 1.1), ('ratten', 0.3, 1.2), ('vev', 0.0, 1.0), ('grim', 0.0, 1.2),
+    ('eld', 0.0, 1.3), ('hamn', 0.0, 1.3), ('fyren', 0.2, 1.3), ('lyse', 0.0, 1.2),
+    ('aska', 0.0, 1.3), ('ratten', 0.3, 1.3), ('vev', 0.0, 1.1), ('sjon', 1.0, 1.3),
 ]):
     if src == 'aska':
         cues.append({'at': now() + 0.25, 'sfx': 'thunder'})
-    shot(f'm{i}', src, start=start, dur=dur, zoom=0.002, shake=src in ('grim', 'aska'))
-    if i in (2, 5):
+    shot(f'm{i}', src, start=start, dur=dur, zoom=0.002, shake=src == 'aska', night=src in ('fyren', 'aska'))
+    if i in (3, 6):
         flash(f'f{i + 1}', 2)
 
-# --- Act 4: the mountain --------------------------------------------------------------
+# --- Act 5: the mountain -------------------------------------------------------------
 cues.append({'at': now(), 'song': None})
 black('b02', 0.9)
+cues.append({'at': now() + 0.4, 'sfx': 'rumble'})
+card('c05', ['Och uppe i Trollberget…'], 2.4)
 cues.append({'at': now(), 'song': 'vantan'})
-card('c04', ['Och i berget…'], 2.2)
-shot('s_berget', 'berget', start=0.5, dur=4.4, zoom=0.0009, dark=0.05, subtitle='…väntar någon som känner henne.')
-black('b03', 0.6)
+shot('s_berget', 'berget', start=0.5, dur=4.4, zoom=0.0009, dark=0.05, night=True, subtitle='…håller någon andan. Sedan 1946.')
+cues.append({'at': now(), 'song': None})
+black('b03', 0.7)
 
-# --- Title ---------------------------------------------------------------------------
+# --- Title – Ny dag --------------------------------------------------------------------
 booms.append(now())
-cues.append({'at': now() + 0.6, 'song': 'titel'})
-title('t01', 6.5)
+cues.append({'at': now() + 0.4, 'song': 'titel'})
+title('t01', 7.5)
 
 total = now()
 # Picture.

@@ -13,7 +13,7 @@ import { OverworldScene } from '../../src/game/overworld';
 import { newGame, type GameState } from '../../src/game/state';
 import { castSpell } from '../../src/game/side/spells';
 import { SPELLS } from '../../src/data/spells';
-import type { SpellId } from '../../src/data/types';
+import type { AreaDef, SpellId } from '../../src/data/types';
 import type { Game } from '../../src/game/game';
 
 type Keys = Partial<Record<'left' | 'right' | 'up' | 'down' | 'jump' | 'sword' | 'magic', boolean>>;
@@ -43,8 +43,10 @@ function fresh(extra: (s: GameState) => void = () => undefined): GameState {
   return s;
 }
 
-function side(game: Game, area: string, tx: number, ty: number, facing: 1 | -1 = 1): SideScene {
+function side(game: Game, area: string, tx: number, ty: number, facing: 1 | -1 = 1, tone?: string): SideScene {
   const sc = new SideScene(game, area, { x: tx * 16 + 3, y: (ty + 1) * 16 - 22, facing });
+  // Another time of day than the room's own (the bell tower by night).
+  if (tone) (sc as unknown as { area: AreaDef }).area = { ...sc.area, tone };
   game.setScene(sc);
   sc.nameT = 0;
   return sc;
@@ -76,6 +78,23 @@ const guardian = (area: string, col: number, steer: Shot['steer'] = (f, sc) => f
 });
 
 export const SHOTS: Record<string, Shot> = {
+  // --- The story: home, the bell tower, midsummer ---------------------------------------
+  // Mormors by: Dagny comes home to Hulda by the red cottage.
+  hem: { frames: 150, setup: (game) => side(game, 'mormors_by', 1, 9), steer: (f) => ({ right: f > 20 && f < 150 }) },
+  // Kyrkbyn: up to the bell tower where she was found.
+  klockstapel: { frames: 150, setup: (game) => side(game, 'kyrkbyn', 18, 9), steer: (f) => ({ right: f > 16 && f < 190 }) },
+  // The same bell tower by night: the bell has started ringing again.
+  natt: { frames: 140, speed: 1, setup: (game) => side(game, 'kyrkbyn', 22, 9, 1, 'lyktsken'), steer: (f) => ({ right: f > 30 && f < 70 }) },
+  // Midsummer: the maypole, coffee and neighbours.
+  midsommar: { frames: 150, setup: (game) => side(game, 'epilog', 22, 9), steer: (f) => ({ right: f > 10 && f < 200 }) },
+  // The churchyard under the moon.
+  kyrkogarden: { frames: 120, setup: (game) => side(game, 'kyrkogarden', 2, 9), steer: (f) => ({ right: f > 10 }) },
+  // The lit dance floor in the park.
+  folkparken: { frames: 120, setup: (game) => side(game, 'folkparken_1', 2, 9), steer: (f) => ({ right: f > 10 }) },
+  // The far shore where someone once signalled across the water.
+  signal: { frames: 210, speed: 1, setup: (game) => side(game, 'signalstranden', 6, 9, 1, 'lyktsken'), steer: (f) => ({ right: f > 10 && f < 110 }) },
+  // The lighthouse in a storm.
+  fyren: { frames: 50, setup: (game) => side(game, 'fyren_1', 3, 9), steer: () => ({ right: true }) },
   // Mormors by at dusk: Dagny walks past the red cottages.
   by: { frames: 120, setup: (game) => side(game, 'mormors_by', 14, 9), steer: (f) => ({ right: f > 10 }) },
   // The lake on the map: rowing out.
@@ -204,4 +223,12 @@ export function record(id: string): string[] {
   return out;
 }
 
-(window as unknown as { trailer: unknown }).trailer = { record, shots: Object.keys(SHOTS) };
+/** One still of any room, for choosing shots: Dagny at (tx, ty) after a few steps. */
+export function peek(area: string, tx: number, ty: number, steps = 30): string {
+  SHOTS._peek = { frames: 1, warm: steps, setup: (game) => side(game, area, tx, ty) };
+  const [f] = record('_peek');
+  delete SHOTS._peek;
+  return f;
+}
+
+(window as unknown as { trailer: unknown }).trailer = { record, peek, shots: Object.keys(SHOTS) };
